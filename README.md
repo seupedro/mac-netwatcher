@@ -13,7 +13,8 @@ now, and keeps a record of every time it dropped.
 ## What it does
 
 - **Menu bar:** a colored dot and the current latency (for example `● 14 ms`).
-  Green, yellow, orange and red by default; you choose the limits and colors.
+  Green, yellow, orange and red by default; you choose the limits and colors,
+  and whether to show both, only the dot or only the number, in color.
 - **Click it** for a panel with:
   - a latency chart (1 min to 24 h);
   - a strip of the last 24 hours;
@@ -35,15 +36,15 @@ now, and keeps a record of every time it dropped.
 ## Built for low memory and battery use
 
 It's meant to run all day without you noticing. Measured on a MacBook with
-Apple silicon (macOS 15), menu closed, over 20-minute runs:
+Apple silicon (macOS 15), menu closed:
 
 | | |
 |---|---|
 | Memory (physical footprint) | **~12 MB**, with 24 h of history loaded |
-| Energy Impact (Activity Monitor) | **0.0** |
-| CPU | **~0.04 %** (about half a second of CPU every 20 minutes) |
-| Wakeups | **~0.15 per second** |
-| App size | 650 KB (universal binary) |
+| Energy Impact (Activity Monitor) | **~0.2** |
+| CPU | **~0.2 %** (about two and a half seconds of CPU every 20 minutes) |
+| Wakeups | **~0.7 per second** |
+| App size | 680 KB (universal binary) |
 
 How it gets there:
 
@@ -54,10 +55,10 @@ How it gets there:
 - **No threads waiting around.** A system timer with 10 % leeway lets macOS
   group the wakeup with other work. The test runs at "utility" priority, so it
   can stay on the efficiency cores.
-- **Wakes the interface only when needed.** The menu bar text changes right
-  away if the color changes. Otherwise it changes at most every 30 s, and only
-  if the number moved at least 10 ms and 15 %. The panel is drawn only while
-  the menu is open.
+- **Wakes the interface only when needed.** The menu bar follows every test
+  (every 2 s), but is redrawn only when the number or the color changes, and
+  not at all while the screen is off. The panel is drawn only while the menu
+  is open.
 - **Compact history.** 8 bytes per sample. Samples go to disk in batches every
   30 s; outages are written immediately.
 - **Native and dependency-free.** Plain AppKit, drawn by hand: no WebView, no
@@ -115,11 +116,16 @@ to the Trash; your data stays in `~/.netwatch`.
 
 ## Settings
 
-Open the menu → **Settings…** (⌘,). The window has three tabs.
+Open the menu → **Settings…** (⌘,). The window has four tabs.
 
 **Colors:** the latency color bands. You can have as many as you want.
 
 <p align="center"><img src="docs/en/settings-colors.png" width="430" alt="Settings, Colors tab"></p>
+
+**Menu Bar:** dot and number, dot only, or number only (the number takes the
+color). It applies right away.
+
+<p align="center"><img src="docs/en/settings-menubar.png" width="430" alt="Settings, Menu Bar tab"></p>
 
 **Language:** English, Portuguese, or Automatic (follows the macOS language).
 It applies right away, without restarting.
@@ -135,6 +141,7 @@ hand (then open the menu again to apply):
 
 ```toml
 idioma = "en"  # "en" or "pt"; remove the line to follow macOS
+barra = "bolinha"  # menu bar: "bolinha" (dot only) or "numero" (number only); remove the line to show both
 
 faixas = [
   { ate_ms = 100, cor = "#168038", cor_escuro = "#30d158" },  # up to 100 ms: green
@@ -152,7 +159,7 @@ faixas = [
 |---|---|
 | `~/.netwatch/samples.csv` | One line per test: time, epoch, latency in ms (empty = no answer), server |
 | `~/.netwatch/events.log` | `DOWN`, `UP`, `PAUSE` (no measurements, e.g. sleep), `START` and `END` (`CAIU`, `VOLTOU`, `PAUSA`, `INICIO`, `FIM` in Portuguese) |
-| `~/.netwatch/config.toml` | Language and color bands |
+| `~/.netwatch/config.toml` | Language, menu bar style and color bands |
 | `~/Library/Logs/Netwatch.log` | App log (when started by the LaunchAgent) |
 
 ## Development

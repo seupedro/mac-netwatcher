@@ -43,8 +43,8 @@ uma docs/pt/painel-escuro.png pt-BR NETWATCH_JANELA=3 NETWATCH_TEMA=escuro
 uma docs/pt/painel-claro.png pt-BR NETWATCH_JANELA=3 NETWATCH_TEMA=claro
 # os pocos de cor saem com um quadrado branco em volta na imagem; no tema
 # claro quase nao aparece
-for aba in cores idioma sobre; do
-  case $aba in cores) en=colors ;; idioma) en=language ;; sobre) en=about ;; esac
+for aba in cores barra idioma sobre; do
+  case $aba in cores) en=colors ;; barra) en=menubar ;; idioma) en=language ;; sobre) en=about ;; esac
   uma docs/en/settings-$en.png en-US NETWATCH_PNG_AJUSTES=1 NETWATCH_ABA=$aba NETWATCH_TEMA=claro
   uma docs/pt/ajustes-$aba.png pt-BR NETWATCH_PNG_AJUSTES=1 NETWATCH_ABA=$aba NETWATCH_TEMA=claro
 done

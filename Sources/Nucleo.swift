@@ -1,6 +1,6 @@
 // Nucleo do Mac Netwatcher: config, faixas de cor, historico, quedas e analise.
 // Arquivos em ~/.netwatch: samples.csv (uma linha por teste), events.log
-// (quedas, voltas, pausas) e config.toml (faixas de cor e idioma).
+// (quedas, voltas, pausas) e config.toml (faixas de cor, idioma e barra).
 
 import Darwin
 
@@ -257,12 +257,16 @@ func cabecalhoConfig() -> String {
         # menu de novo para aplicar.
 
         # Idioma: "pt" ou "en". Sem esta linha, segue o idioma do macOS.
+        # Barra de menus: barra = "bolinha" (so a bolinha) ou "numero" (so o
+        # numero, colorido). Sem esta linha, mostra os dois.
 
         """, """
         # Mac Netwatcher settings. Edit them here or in Settings..., in the app
         # menu. After saving this file, open the menu again to apply.
 
         # Language: "pt" or "en". Without this line, it follows macOS.
+        # Menu bar: barra = "bolinha" (dot only) or "numero" (number only, in
+        # color). Without this line, it shows both.
 
         """)
 }
@@ -285,16 +289,28 @@ func cabecalhoFaixas() -> String {
         """)
 }
 
+/// O que aparece na barra de menus: a bolinha e o numero, so a bolinha ou so
+/// o numero (ai o numero e que leva a cor).
+enum EstiloBarra: String, CaseIterable {
+    case ambos, bolinha, numero
+
+    /// valor no config.toml; nil = o padrao, que fica sem a linha
+    var noArquivo: String? { self == .ambos ? nil : rawValue }
+}
+
 /// O que o config.toml guarda. idioma nil = o do sistema.
 struct ConfigArquivo: Equatable {
     var faixas: Faixas = .padrao
     var idioma: Idioma?
+    var barra: EstiloBarra = .ambos
 }
 
-/// Texto completo de um config.toml com estas faixas e este idioma.
-func textoConfig(_ f: Faixas, idioma: Idioma? = nil) -> String {
+/// Texto completo de um config.toml com estas faixas, este idioma e este
+/// estilo da barra.
+func textoConfig(_ f: Faixas, idioma: Idioma? = nil, barra: EstiloBarra = .ambos) -> String {
     var s = cabecalhoConfig()
     if let idioma { s += "idioma = \"\(idioma.rawValue)\"\n" }
+    if let b = barra.noArquivo { s += "barra = \"\(b)\"\n" }
     s += cabecalhoFaixas() + "faixas = [\n"
     for x in f.lista {
         let limite = x.ateMs.map { "ate_ms = \(numTexto($0)), " } ?? ""
@@ -304,16 +320,16 @@ func textoConfig(_ f: Faixas, idioma: Idioma? = nil) -> String {
     return s + "]\n"
 }
 
-/// Troca so a linha `idioma = ...` de um config.toml (nil = tira a linha),
+/// Troca so a linha `campo = "valor"` de um config.toml (nil = tira a linha),
 /// sem mexer no resto do texto.
-func trocaIdioma(_ texto: String, _ idioma: Idioma?) -> String {
+func trocaCampo(_ texto: String, _ campo: String, _ valor: String?) -> String {
     var linhas = texto.split(separator: "\n", omittingEmptySubsequences: false).filter { l in
         let t = l.drop { $0 == " " || $0 == "\t" }
-        guard t.hasPrefix("idioma") else { return true }
-        let resto = t.dropFirst("idioma".count).drop { $0 == " " || $0 == "\t" }
+        guard t.hasPrefix(campo) else { return true }
+        let resto = t.dropFirst(campo.count).drop { $0 == " " || $0 == "\t" }
         return !resto.hasPrefix("=")
     }
-    if let idioma { linhas.insert(Substring("idioma = \"\(idioma.rawValue)\""), at: 0) }
+    if let valor { linhas.insert(Substring("\(campo) = \"\(valor)\""), at: 0) }
     return linhas.joined(separator: "\n")
 }
 
@@ -324,8 +340,8 @@ enum Lido<T> {
 }
 
 /// Le e valida o texto de um config.toml. Com erro nas faixas, o idioma
-/// ainda vale (se a linha dele estiver certa): um erro de digitacao nas
-/// cores nao troca o idioma do app.
+/// e a barra ainda valem (se a linha deles estiver certa): um erro de
+/// digitacao nas cores nao troca o idioma do app.
 func lerConfig(_ texto: String) -> (ConfigArquivo, String?) {
     let raiz: [(String, NoToml)]
     do {
@@ -338,7 +354,7 @@ func lerConfig(_ texto: String) -> (ConfigArquivo, String?) {
     }
     var r = ConfigArquivo()
     var faixas: NoToml?
-    var erroIdioma: String?
+    var erroCampo: String?
     for (k, v) in raiz {
         switch (k, v.v) {
         case ("faixas", _):
@@ -347,15 +363,22 @@ func lerConfig(_ texto: String) -> (ConfigArquivo, String?) {
             if let i = Idioma(rawValue: s) {
                 r.idioma = i
             } else {
-                erroIdioma = tr("linha \(v.linha): idioma \"\(s)\" nao existe (use \"pt\" ou \"en\")",
-                                "line \(v.linha): unknown language \"\(s)\" (use \"pt\" or \"en\")")
+                erroCampo = tr("linha \(v.linha): idioma \"\(s)\" nao existe (use \"pt\" ou \"en\")",
+                               "line \(v.linha): unknown language \"\(s)\" (use \"pt\" or \"en\")")
             }
         case ("idioma", _):
-            erroIdioma = tr("linha \(v.linha): `idioma` tem que ser um texto (\"pt\" ou \"en\")",
-                            "line \(v.linha): `idioma` must be a string (\"pt\" or \"en\")")
+            erroCampo = tr("linha \(v.linha): `idioma` tem que ser um texto (\"pt\" ou \"en\")",
+                           "line \(v.linha): `idioma` must be a string (\"pt\" or \"en\")")
+        case ("barra", let x):
+            if case .texto(let s) = x, let b = EstiloBarra(rawValue: s) {
+                r.barra = b
+            } else {
+                erroCampo = tr("linha \(v.linha): `barra` tem que ser \"ambos\", \"bolinha\" ou \"numero\"",
+                               "line \(v.linha): `barra` must be \"ambos\", \"bolinha\" or \"numero\"")
+            }
         default:
-            return (r, tr("linha \(v.linha): campo desconhecido `\(k)` (os campos sao `idioma` e `faixas`)",
-                          "line \(v.linha): unknown field `\(k)` (the fields are `idioma` and `faixas`)"))
+            return (r, tr("linha \(v.linha): campo desconhecido `\(k)` (os campos sao `idioma`, `barra` e `faixas`)",
+                          "line \(v.linha): unknown field `\(k)` (the fields are `idioma`, `barra` and `faixas`)"))
         }
     }
     guard let faixas else { return (r, tr("falta o campo `faixas`", "missing field `faixas`")) }
@@ -363,7 +386,7 @@ func lerConfig(_ texto: String) -> (ConfigArquivo, String?) {
     case .success(let f): r.faixas = f
     case .failure(let e): return (r, e)
     }
-    return (r, erroIdioma)
+    return (r, erroCampo)
 }
 
 /// Le e valida so as faixas de um config.toml.
@@ -431,8 +454,8 @@ private func lerFaixas(_ faixas: NoToml) -> Lido<Faixas> {
 }
 
 /// Le o config.toml da pasta dos logs, criando com o padrao se nao existir.
-/// Com erro, devolve as faixas padrao (e o idioma, se deu para ler) e a
-/// mensagem.
+/// Com erro, devolve as faixas padrao (e o idioma e a barra, se deu para
+/// ler) e a mensagem.
 func carregarConfig(_ dir: String) -> (ConfigArquivo, String?) {
     let caminho = juntar(dir, "config.toml")
     if !existe(caminho) { _ = escreveArquivo(caminho, textoConfig(.padrao)) }
@@ -441,7 +464,7 @@ func carregarConfig(_ dir: String) -> (ConfigArquivo, String?) {
     }
     let (c, e) = lerConfig(texto)
     guard let e else { return (c, nil) }
-    return (ConfigArquivo(faixas: .padrao, idioma: c.idioma), "config.toml: \(e)")
+    return (ConfigArquivo(faixas: .padrao, idioma: c.idioma, barra: c.barra), "config.toml: \(e)")
 }
 
 // ---------------------------------------------------------------- toml
@@ -855,6 +878,8 @@ final class Monitor {
     var faixas: Faixas = .padrao
     /// idioma escolhido no config.toml; nil = o do sistema
     var idioma: Idioma?
+    /// o que a barra de menus mostra
+    var estilo: EstiloBarra = .ambos
     var erroConfig: String?
     private var configLidoEm: timespec?
     private let csv: Int32
@@ -952,7 +977,7 @@ final class Monitor {
             // a mensagem de erro saiu no idioma anterior
             if e != nil { (c, e) = carregarConfig(cfg.dir) }
         }
-        (faixas, idioma, erroConfig) = (c.faixas, c.idioma, e)
+        (faixas, idioma, estilo, erroConfig) = (c.faixas, c.idioma, c.barra, e)
         configLidoEm = dataModificacao(juntar(cfg.dir, "config.toml"))
     }
 

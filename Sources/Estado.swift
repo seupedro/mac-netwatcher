@@ -4,16 +4,13 @@
 import Darwin
 import os
 
-/// Com o menu fechado e a mesma cor, o numero da barra muda no maximo a cada 30 s.
-let SEGURA_BARRA: Double = 30
-
 /// O que a barra deve mostrar. `versao` sobe a cada troca, para a thread
 /// principal saber se ja aplicou.
 struct Barra {
     var classe: UInt8 = .max
+    /// vazio no estilo "so a bolinha"
     var txt = ""
-    var ms: Float = 0
-    var trocouEm: Double = 0
+    var estilo: EstiloBarra = .ambos
     var versao: UInt64 = 0
 }
 
@@ -22,6 +19,8 @@ final class Comum: @unchecked Sendable {
     let m: Monitor
     var barra = Barra()
     var menuAberto = false
+    /// tela apagada com o Mac acordado: ninguem ve a barra, nao redesenha
+    var telaApagada = false
     var amostras = 0
     private let trava = OSAllocatedUnfairLock()
 
@@ -32,19 +31,6 @@ final class Comum: @unchecked Sendable {
         defer { trava.unlock() }
         return f(self)
     }
-}
-
-/// Mediana das ultimas 5 amostras boas (~10 s): um pico isolado nao mexe
-/// na barra.
-func latenciaSuave(_ m: Monitor) -> Float? {
-    let h = m.hist
-    var v: [Float] = []
-    for k in stride(from: h.count - 1, through: max(0, h.count - 5), by: -1) {
-        if let ms = h.ms(k) { v.append(ms) }
-    }
-    if v.isEmpty { return nil }
-    v.sort()
-    return v[v.count / 2]
 }
 
 /// Classe da barra (2 + indice da faixa) com histerese: para trocar de cor a
@@ -59,45 +45,32 @@ func classeMs(_ f: Faixas, _ ms: Float, _ atual: UInt8) -> UInt8 {
     return UInt8(2 + (sobe || desce ? bruta : c))
 }
 
-/// Largura fixa com espaco de algarismo: o icone nao fica pulando na barra.
+/// O numero vai colado na bolinha. Com um algarismo so, um espaco de
+/// algarismo no fim guarda o lugar do segundo: oscilar entre 9 e 10 ms nao
+/// empurra os icones vizinhos.
 func textoMs(_ ms: Float) -> String {
     let n = String(Int(ms.rounded()))
-    return String(repeating: "\u{2007}", count: max(0, 4 - n.count)) + n + " ms"
+    return n + " ms" + (n.count < 2 ? "\u{2007}" : "")
 }
 
-/// Decide o que a barra mostra; devolve true se mudou. Cada troca redesenha o
-/// botao (Core Animation + Metal, com threads do sistema), entao com o menu
-/// fechado: queda/volta e troca de cor aparecem na hora; o numero so muda a
-/// cada 30 s e se andou pelo menos 10 ms e 15%. Com o menu aberto a barra
-/// segue a ultima amostra, igual ao painel.
-func barraMudou(_ c: Comum, aberto: Bool) -> Bool {
+/// Decide o que a barra mostra; devolve true se mudou. A barra segue a
+/// ultima amostra (a cada 2 s), com o menu aberto ou fechado. Cada troca
+/// redesenha o botao (Core Animation + Metal, com threads do sistema), entao
+/// so muda se o texto ou a cor mudou (so com a bolinha, se a cor mudou).
+func barraMudou(_ c: Comum) -> Bool {
     let m = c.m
     let b = c.barra
     var classe: UInt8 = 0
-    var ms: Float?
+    var txt = "…"
     if !m.medindo && !m.online {
         classe = 1
+        txt = tr("sem rede", "offline")
     } else if !m.medindo, let u = m.ultimo {
-        let v = aberto ? u.ms : (latenciaSuave(m) ?? u.ms)
-        classe = classeMs(m.faixas, v, b.classe)
-        ms = v
+        classe = classeMs(m.faixas, u.ms, b.classe)
+        txt = textoMs(u.ms)
     }
-    let t = agora()
-    let muda: Bool
-    if classe != b.classe {
-        muda = true
-    } else if let v = ms {
-        if aberto {
-            muda = textoMs(v) != b.txt
-        } else {
-            let andou = abs(v - b.ms)
-            muda = t - b.trocouEm >= SEGURA_BARRA && andou >= 10 && andou >= b.ms * 0.15
-        }
-    } else {
-        muda = false
-    }
-    if !muda { return false }
-    let txt = classe == 1 ? tr("sem rede", "offline") : ms.map(textoMs) ?? "…"
-    c.barra = Barra(classe: classe, txt: txt, ms: ms ?? 0, trocouEm: t, versao: b.versao + 1)
+    if m.estilo == .bolinha { txt = "" }
+    if classe == b.classe && txt == b.txt && m.estilo == b.estilo { return false }
+    c.barra = Barra(classe: classe, txt: txt, estilo: m.estilo, versao: b.versao + 1)
     return true
 }

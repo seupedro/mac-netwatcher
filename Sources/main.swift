@@ -29,7 +29,7 @@ enum App {
     static var itensComTexto: [NSMenuItem] = []
     static var observadores: [NSObjectProtocol] = []
 
-    /// Bolinha colorida e latencia no botao da barra de menus.
+    /// Bolinha e/ou latencia no botao da barra de menus.
     static func aplicaBarra(_ b: Barra, _ f: Faixas) {
         if barraAplicada == b.versao { return }
         barraAplicada = b.versao
@@ -38,12 +38,9 @@ enum App {
         switch b.classe {
         case 0: cor = .tertiaryLabelColor
         case 1: cor = .systemRed
-        default: cor = rgb(f.corDe(Int(b.classe) - 2, escuro: eEscura(botao.effectiveAppearance)))
+        default: cor = corDaFaixa(f, Int(b.classe) - 2)
         }
-        let tam = NSFont.menuBarFont(ofSize: 0).pointSize
-        let s = NSMutableAttributedString(string: "● ", attributes: [.font: NSFont.systemFont(ofSize: tam - 2), .foregroundColor: cor])
-        s.append(NSAttributedString(string: b.txt, attributes: [.font: fonte(tam, .normal), .foregroundColor: NSColor.labelColor]))
-        botao.attributedTitle = s
+        botao.attributedTitle = tituloBarra(b.estilo, b.txt, cor)
     }
 
     /// Roda na thread principal quando a fila da sonda pede.
@@ -139,7 +136,7 @@ enum App {
         traduzMenus()
         comum.com { c in
             c.barra.classe = .max  // "sem rede" / "offline"
-            _ = barraMudou(c, aberto: c.menuAberto)
+            _ = barraMudou(c)
             aplicaBarra(c.barra, c.m.faixas)
         }
         painel.needsDisplay = true
@@ -256,15 +253,29 @@ enum App {
                     log("mac acordou: medicao retomada")
                     comum.com { c in
                         c.m.medindo = true
-                        _ = barraMudou(c, aberto: true)
+                        _ = barraMudou(c)
                         aplicaBarra(c.barra, c.m.faixas)
                     }
                     sonda.retoma()
                 }
             })
         }
+        // Tela apagada com o Mac acordado (download, musica): a medicao segue,
+        // mas a barra para de ser redesenhada ate a tela acender.
+        observadores.append(central.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { comum.com { $0.telaApagada = true } }
+        })
+        observadores.append(central.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated {
+                comum.com { c in
+                    c.telaApagada = false
+                    _ = barraMudou(c)
+                    aplicaBarra(c.barra, c.m.faixas)
+                }
+            }
+        })
         comum.com { c in
-            _ = barraMudou(c, aberto: true)
+            _ = barraMudou(c)
             aplicaBarra(c.barra, c.m.faixas)
         }
 
@@ -278,7 +289,8 @@ enum App {
                 let aberto = c.menuAberto
                 let png = querPng && c.amostras == 4
                 let teste = querTeste && c.amostras == 3
-                return (barraMudou(c, aberto: aberto) || aberto || png || teste, png, teste)
+                let barra = !c.telaApagada && barraMudou(c)
+                return (barra || aberto || png || teste, png, teste)
             }
             if acorda {
                 DispatchQueue.main.async { MainActor.assumeIsolated { acordou(png: png, teste: teste) } }

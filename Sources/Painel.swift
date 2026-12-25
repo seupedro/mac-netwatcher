@@ -46,6 +46,35 @@ func eEscura(_ a: NSAppearance) -> Bool {
     a.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
 }
 
+/// Cor de uma faixa que escolhe o tema na hora de desenhar. So com a bolinha a
+/// barra passa horas sem ser refeita: uma cor fixa ficaria a do tema antigo
+/// depois de trocar claro/escuro ou o papel de parede.
+func corDaFaixa(_ f: Faixas, _ i: Int) -> NSColor {
+    NSColor(name: nil) { rgb(f.corDe(i, escuro: eEscura($0))) }
+}
+
+/// O que vai no botao da barra de menus (e nos exemplos das configuracoes).
+/// Sem a bolinha, a cor vai no numero.
+func tituloBarra(_ estilo: EstiloBarra, _ txt: String, _ cor: NSColor) -> NSAttributedString {
+    let tam = NSFont.menuBarFont(ofSize: 0).pointSize
+    let s = NSMutableAttributedString()
+    if estilo != .numero {
+        s.append(NSAttributedString(string: estilo == .ambos ? "● " : "●",
+                                    attributes: [.font: NSFont.systemFont(ofSize: tam - 2), .foregroundColor: cor]))
+    }
+    if estilo != .bolinha {
+        s.append(NSAttributedString(string: txt, attributes: [
+            .font: fonte(tam, .normal), .foregroundColor: estilo == .numero ? cor : NSColor.labelColor,
+        ]))
+    }
+    // O botao centraliza sem contar o espaco do fim (ver textoMs): a bolinha
+    // andaria 4 pt a cada troca entre 9 e 10 ms.
+    let esquerda = NSMutableParagraphStyle()
+    esquerda.alignment = .left
+    s.addAttribute(.paragraphStyle, value: esquerda, range: NSRange(location: 0, length: s.length))
+    return s
+}
+
 func temaEscuro() -> Bool { eEscura(NSAppearance.currentDrawing()) }
 
 /// Cores solidas por tema. As semanticas do sistema (secondaryLabelColor e
@@ -355,14 +384,14 @@ final class Painel: NSView, NSMenuDelegate {
         needsDisplay = true
     }
 
-    // com o menu aberto a barra acompanha cada amostra, igual ao painel
+    // abrir o menu rele o config.toml, se ele mudou
     func menuWillOpen(_ menu: NSMenu) {
         let mudouIdioma = App.comum.com { c -> Bool in
             c.menuAberto = true
             // config.toml editado: cores novas ja neste menu e na barra
             let antes = idiomaAtual
             if c.m.recarregaConfig() { c.barra.classe = .max }
-            _ = barraMudou(c, aberto: true)
+            _ = barraMudou(c)
             App.aplicaBarra(c.barra, c.m.faixas)
             return antes != idiomaAtual
         }

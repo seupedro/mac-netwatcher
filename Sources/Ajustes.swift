@@ -4,6 +4,8 @@
 //   ms, cor do tema claro e do escuro), refeitas inteiras a cada mudanca de
 //   quantidade; ao salvar, grava o config.toml e aplica na hora no painel e
 //   na barra.
+// - Barra de menus: bolinha e numero, so a bolinha ou so o numero colorido.
+//   Vale assim que escolhe.
 // - Idioma: portugues, ingles ou o do sistema. Vale assim que escolhe.
 // - Sobre: o que e o app, versao, licenca e o link do projeto.
 //
@@ -30,13 +32,14 @@ final class Plano: NSView {
 }
 
 enum Aba: Int, CaseIterable {
-    case cores, idioma, sobre
+    case cores, barra, idioma, sobre
 
     var id: NSToolbarItem.Identifier { NSToolbarItem.Identifier("aba.\(rawValue)") }
 
     var titulo: String {
         switch self {
         case .cores: return tr("Cores", "Colors")
+        case .barra: return tr("Barra de menus", "Menu Bar")
         case .idioma: return tr("Idioma", "Language")
         case .sobre: return tr("Sobre", "About")
         }
@@ -45,12 +48,13 @@ enum Aba: Int, CaseIterable {
     var simbolo: String {
         switch self {
         case .cores: return "paintpalette"
+        case .barra: return "menubar.rectangle"
         case .idioma: return "globe"
         case .sobre: return "info.circle"
         }
     }
 
-    /// NETWATCH_ABA=cores|idioma|sobre, para as capturas de tela
+    /// NETWATCH_ABA=cores|barra|idioma|sobre, para as capturas de tela
     static func de(_ nome: String) -> Aba? { allCases.first { "\($0)" == nome } }
 }
 
@@ -180,6 +184,7 @@ final class Ajustes: NSObject, NSWindowDelegate, NSToolbarDelegate {
         janela.toolbar?.selectedItemIdentifier = a.id
         switch a {
         case .cores: monta(rascunho)
+        case .barra: montaBarra()
         case .idioma: montaIdioma()
         case .sobre: montaSobre()
         }
@@ -242,7 +247,7 @@ final class Ajustes: NSObject, NSWindowDelegate, NSToolbarDelegate {
     @objc func salvar(_ sender: Any?) {
         switch valida(leLinhas()) {
         case .success(let f):
-            if let e = grava(textoConfig(f, idioma: App.comum.com { $0.m.idioma })) {
+            if let e = grava(App.comum.com { textoConfig(f, idioma: $0.m.idioma, barra: $0.m.estilo) }) {
                 mostraErro(tr("Não deu para gravar o config.toml: \(e)", "Couldn't save config.toml: \(e)"))
                 return
             }
@@ -261,11 +266,11 @@ final class Ajustes: NSObject, NSWindowDelegate, NSToolbarDelegate {
         // as faixas padrao no lugar das que a pessoa esta consertando.
         let texto = App.comum.com { c -> String? in
             if novo == c.m.idioma { return nil }
-            if c.m.erroConfig != nil { return trocaIdioma(leArquivo(juntar(c.m.cfg.dir, "config.toml")) ?? "", novo) }
+            if c.m.erroConfig != nil { return trocaCampo(leArquivo(juntar(c.m.cfg.dir, "config.toml")) ?? "", "idioma", novo?.rawValue) }
             let antes = idiomaAtual
             idiomaAtual = idiomaEfetivo(novo)
             defer { idiomaAtual = antes }
-            return textoConfig(c.m.faixas, idioma: novo)
+            return textoConfig(c.m.faixas, idioma: novo, barra: c.m.estilo)
         }
         guard let texto else { return }
         // depois do clique: a troca refaz a aba, com este popup junto
@@ -274,6 +279,19 @@ final class Ajustes: NSObject, NSWindowDelegate, NSToolbarDelegate {
                 self.mostraErro(tr("Não deu para gravar o config.toml: \(e)", "Couldn't save config.toml: \(e)"))
             }
         }
+    }
+
+    @objc func escolheEstilo(_ sender: NSButton) {
+        let novo = EstiloBarra.allCases[sender.tag]
+        // com erro no config.toml, so troca a linha da barra (ver escolheIdioma)
+        let texto = App.comum.com { c -> String? in
+            if novo == c.m.estilo { return nil }
+            if c.m.erroConfig != nil { return trocaCampo(leArquivo(juntar(c.m.cfg.dir, "config.toml")) ?? "", "barra", novo.noArquivo) }
+            return textoConfig(c.m.faixas, idioma: c.m.idioma, barra: novo)
+        }
+        guard let texto, let e = grava(texto) else { return }
+        mostra(.barra)  // a escolha volta para a que esta valendo
+        mostraErro(tr("Não deu para gravar o config.toml: \(e)", "Couldn't save config.toml: \(e)"))
     }
 
     @objc func abrirSite(_ sender: Any?) {
@@ -367,7 +385,7 @@ final class Ajustes: NSObject, NSWindowDelegate, NSToolbarDelegate {
             let antes = idiomaAtual
             c.m.leConfig()
             c.barra.classe = .max  // forca a barra a pegar as cores novas
-            _ = barraMudou(c, aberto: c.menuAberto)
+            _ = barraMudou(c)
             App.aplicaBarra(c.barra, c.m.faixas)
             return antes != idiomaAtual
         }
@@ -378,6 +396,44 @@ final class Ajustes: NSObject, NSWindowDelegate, NSToolbarDelegate {
             mostra(.idioma)  // "Automatico (...)" pode ter mudado de nome
         }
         return nil
+    }
+
+    // ------------------------------------------------------------ barra
+
+    private func montaBarra() {
+        let p = Plano()
+        let w = LARGURA_A - 40
+        p.poe(rotulo(tr("O que mostrar na barra de menus", "What to show in the menu bar"), 13, true, .labelColor), 20, 16, w, 18)
+
+        let (atual, faixas) = App.comum.com { ($0.m.estilo, $0.m.faixas) }
+        let verde = corDaFaixa(faixas, 0)
+        var y: CGFloat = 46
+        for (i, e) in EstiloBarra.allCases.enumerated() {
+            let nome: String
+            switch e {
+            case .ambos: nome = tr("Bolinha e número", "Dot and number")
+            case .bolinha: nome = tr("Só a bolinha", "Dot only")
+            case .numero: nome = tr("Só o número, colorido", "Number only, in color")
+            }
+            let b = NSButton(radioButtonWithTitle: nome, target: self, action: #selector(escolheEstilo(_:)))
+            b.tag = i
+            b.state = e == atual ? .on : .off
+            p.poe(b, 20, y, 210, 20)
+            let exemplo = rotulo("", 13, false, .labelColor)
+            exemplo.attributedStringValue = tituloBarra(e, textoMs(14), verde)
+            // sem o numero a linha e mais baixa: 2 pt para alinhar as bolinhas
+            p.poe(exemplo, 240, y + (e == .bolinha ? 3 : 1), 120, 18)
+            y += 28
+        }
+        y += 8
+        let (l, h) = paragrafo(tr("A cor segue as faixas da aba Cores. Sem internet, a bolinha fica vermelha; sem a bolinha, aparece \"sem rede\" em vermelho.",
+                                  "The color follows the bands in the Colors tab. With no internet, the dot turns red; without the dot, it says \"offline\" in red."),
+                               11, .secondaryLabelColor, w)
+        p.poe(l, 20, y, w, h)
+        y += h + 8
+        erro.stringValue = ""
+        p.poe(erro, 20, y, w, 16)
+        troca(p, altura: y + 16 + 14)
     }
 
     // ------------------------------------------------------------ idioma
@@ -436,8 +492,8 @@ final class Ajustes: NSObject, NSWindowDelegate, NSToolbarDelegate {
             (tr("Mostra na barra de menus se a internet está funcionando agora e guarda um registro de cada queda.",
                 "Shows in the menu bar whether your internet is working right now, and keeps a record of every outage."),
              .labelColor),
-            (tr("Feito para ficar aberto o dia todo sem pesar: cerca de 12 MB de memória, impacto de energia 0,0 e um teste TCP pequeno a cada 2 segundos.",
-                "Built to run all day without weighing on your Mac: about 12 MB of memory, 0.0 Energy Impact and one small TCP test every 2 seconds."),
+            (tr("Feito para ficar aberto o dia todo sem pesar: cerca de 12 MB de memória, impacto de energia ~0,2 e um teste TCP pequeno a cada 2 segundos.",
+                "Built to run all day without weighing on your Mac: about 12 MB of memory, ~0.2 Energy Impact and one small TCP test every 2 seconds."),
              .labelColor),
             (tr("Os registros ficam só no seu Mac, em ~/.netwatch. O app não envia nenhum dado: só abre e fecha uma conexão com 1.1.1.1.",
                 "Your logs stay on your Mac, in ~/.netwatch. The app sends no data: it only opens and closes a connection to 1.1.1.1."),

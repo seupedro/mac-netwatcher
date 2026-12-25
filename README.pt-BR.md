@@ -14,7 +14,8 @@ está funcionando agora e guarda um registro de cada vez que ela caiu.
 
 - **Barra de menus:** uma bolinha colorida e a latência atual (por exemplo
   `● 14 ms`). Verde, amarelo, laranja e vermelho por padrão; você escolhe os
-  limites e as cores.
+  limites e as cores, e se aparecem os dois, só a bolinha ou só o número,
+  colorido.
 - **Clique nela** para abrir um painel com:
   - um gráfico da latência (de 1 min a 24 h);
   - uma faixa com as últimas 24 horas;
@@ -36,15 +37,15 @@ está funcionando agora e guarda um registro de cada vez que ela caiu.
 ## Feito para gastar pouca memória e bateria
 
 A ideia é ficar aberto o dia todo sem você perceber. Medido num MacBook com
-Apple Silicon (macOS 15), com o menu fechado, em rodadas de 20 minutos:
+Apple Silicon (macOS 15), com o menu fechado:
 
 | | |
 |---|---|
 | Memória (physical footprint) | **~12 MB**, com 24 h de histórico carregadas |
-| Impacto de energia (Monitor de Atividade) | **0,0** |
-| CPU | **~0,04 %** (cerca de meio segundo de CPU a cada 20 minutos) |
-| Despertares | **~0,15 por segundo** |
-| Tamanho do app | 650 KB (binário universal) |
+| Impacto de energia (Monitor de Atividade) | **~0,2** |
+| CPU | **~0,2 %** (cerca de dois segundos e meio de CPU a cada 20 minutos) |
+| Despertares | **~0,7 por segundo** |
+| Tamanho do app | 680 KB (binário universal) |
 
 Como ele chega lá:
 
@@ -55,9 +56,9 @@ Como ele chega lá:
 - **Nenhuma thread parada esperando.** Um timer do sistema com 10 % de folga
   deixa o macOS agrupar o despertar com outros trabalhos. O teste roda com
   prioridade "utility", então pode ficar nos núcleos de eficiência.
-- **Só acorda a interface quando precisa.** O texto da barra muda na hora se
-  a cor mudar. Fora isso, muda no máximo a cada 30 s, e só se o número andou
-  pelo menos 10 ms e 15 %. O painel só é desenhado com o menu aberto.
+- **Só acorda a interface quando precisa.** A barra acompanha cada teste (a
+  cada 2 s), mas só é redesenhada quando o número ou a cor muda, e nada é
+  redesenhado com a tela apagada. O painel só é desenhado com o menu aberto.
 - **Histórico compacto.** 8 bytes por amostra. As amostras vão para o disco
   em lotes a cada 30 s; as quedas são gravadas na hora.
 - **Nativo e sem dependências.** AppKit puro, desenhado à mão: sem WebView,
@@ -115,11 +116,16 @@ Lixeira; seus dados ficam em `~/.netwatch`.
 
 ## Configurações
 
-Abra o menu → **Configurações…** (⌘,). A janela tem três abas.
+Abra o menu → **Configurações…** (⌘,). A janela tem quatro abas.
 
 **Cores:** as faixas de cor da latência. Pode ter quantas quiser.
 
 <p align="center"><img src="docs/pt/ajustes-cores.png" width="430" alt="Configurações, aba Cores"></p>
+
+**Barra de menus:** bolinha e número, só a bolinha ou só o número (aí a cor
+vai no número). Vale na hora.
+
+<p align="center"><img src="docs/pt/ajustes-barra.png" width="430" alt="Configurações, aba Barra de menus"></p>
 
 **Idioma:** português, inglês ou Automático (segue o idioma do macOS). Vale
 na hora, sem reiniciar.
@@ -135,6 +141,7 @@ Tudo fica salvo em `~/.netwatch/config.toml`, que também dá para editar à mã
 
 ```toml
 idioma = "pt"  # "pt" ou "en"; sem a linha, segue o macOS
+barra = "bolinha"  # barra de menus: "bolinha" (só ela) ou "numero" (só ele); sem a linha, mostra os dois
 
 faixas = [
   { ate_ms = 100, cor = "#168038", cor_escuro = "#30d158" },  # até 100 ms: verde
@@ -152,7 +159,7 @@ faixas = [
 |---|---|
 | `~/.netwatch/samples.csv` | Uma linha por teste: horário, epoch, latência em ms (vazio = sem resposta), servidor |
 | `~/.netwatch/events.log` | `CAIU`, `VOLTOU`, `PAUSA` (sem medição, por exemplo com o Mac dormindo), `INICIO` e `FIM` (`DOWN`, `UP`, `PAUSE`, `START`, `END` em inglês) |
-| `~/.netwatch/config.toml` | Idioma e faixas de cor |
+| `~/.netwatch/config.toml` | Idioma, estilo da barra e faixas de cor |
 | `~/Library/Logs/Netwatch.log` | Log do app (quando aberto pelo LaunchAgent) |
 
 ## Desenvolvimento

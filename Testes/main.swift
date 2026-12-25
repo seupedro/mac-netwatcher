@@ -196,9 +196,30 @@ caso("idioma: config.toml guarda, le e troca so a linha dele") {
     (c, e) = lerConfig("idioma = \"en\"\nfaixas = [{ cor = \"azul\" }]\n")
     confere(c.idioma == .en && e != nil)
     let t = "# x\nidioma = \"pt\"\n  idioma=\"en\"\nidiomas = 1\nfaixas = []\n"
-    let en = trocaIdioma(t, .en)
+    let en = trocaCampo(t, "idioma", "en")
     confere(en.hasPrefix("idioma = \"en\"\n# x\n") && !en.contains("\"pt\"") && en.contains("idiomas = 1"), en)
-    confere(!trocaIdioma(t, nil).contains("idioma ="), trocaIdioma(t, nil))
+    confere(!trocaCampo(t, "idioma", nil).contains("idioma ="), trocaCampo(t, "idioma", nil))
+}
+
+caso("barra: config.toml guarda, le e troca so a linha dela") {
+    for b in EstiloBarra.allCases {
+        let (c, e) = lerConfig(textoConfig(.padrao, idioma: .en, barra: b))
+        confere(e == nil && c.barra == b && c.idioma == .en && c.faixas == .padrao, e ?? "")
+    }
+    // o padrao fica sem a linha, e escrito a mao tambem vale
+    confere(!textoConfig(.padrao).contains("\nbarra ="), textoConfig(.padrao))
+    var (c, e) = lerConfig("barra = \"ambos\"\nfaixas = [{ cor = \"#000000\" }]\n")
+    confere(e == nil && c.barra == .ambos, e ?? "")
+    for ruim in ["\"quadrado\"", "1"] {
+        (c, e) = lerConfig("barra = \(ruim)\nfaixas = [{ cor = \"#000000\" }]\n")
+        confere(c.barra == .ambos && c.faixas.lista.count == 1 && (e ?? "").hasPrefix("linha 1: `barra`"), e ?? "")
+    }
+    // faixas com erro: a barra continua valendo
+    (c, e) = lerConfig("barra = \"bolinha\"\nfaixas = [{ cor = \"azul\" }]\n")
+    confere(c.barra == .bolinha && e != nil)
+    let t = trocaCampo("# x\nbarra = \"numero\"\nidioma = \"pt\"\n", "barra", EstiloBarra.bolinha.noArquivo)
+    confere(t == "barra = \"bolinha\"\n# x\nidioma = \"pt\"\n", t)
+    confere(trocaCampo(t, "barra", EstiloBarra.ambos.noArquivo) == "# x\nidioma = \"pt\"\n")
 }
 
 caso("ingles: textos e mensagens") {
@@ -331,14 +352,53 @@ caso("janela de config: valida ordena e aceita virgula") {
     confere(faixasDe(valida([r(nil, 5)]))?.lista.count == 1)
 }
 
-caso("barra: histerese e texto de largura fixa") {
+caso("barra: histerese e numero colado na bolinha") {
     let f = Faixas.padrao
     confere(classeMs(f, 50, .max) == 2)
     confere(classeMs(f, 110, 2) == 2, "110 ainda verde (limite 115)")
     confere(classeMs(f, 120, 2) == 3)
     confere(classeMs(f, 90, 3) == 3, "90 ainda amarelo (limite 85)")
     confere(classeMs(f, 80, 3) == 2)
-    confere(textoMs(7.4) == "\u{2007}\u{2007}\u{2007}7 ms" && textoMs(1234) == "1234 ms")
+    // um algarismo: a folga do segundo vai no fim, nunca antes do numero
+    confere(textoMs(7.4) == "7 ms\u{2007}" && textoMs(14) == "14 ms" && textoMs(1234) == "1234 ms")
+}
+
+caso("barra: segue cada amostra e so redesenha se mudou") {
+    var cfg = Config.padrao()!
+    cfg.dir = pastaTemporaria()
+    _ = cfg.resolveAlvos()
+    let c = Comum(Monitor(cfg)!)
+    let t = agora()
+    var k = 0
+    func amostra(_ ms: Float?) {
+        c.m.registra(Amostra(t: t + Double(k) * 2, ms: ms), alvo: ms == nil ? nil : 0)
+        k += 1
+    }
+    confere(barraMudou(c) && c.barra.txt == "…", "medindo")
+    amostra(20)
+    confere(barraMudou(c) && c.barra.txt == textoMs(20))
+    amostra(20.3)
+    confere(!barraMudou(c), "mesmo texto: nao redesenha")
+    amostra(13)
+    confere(barraMudou(c) && c.barra.txt == textoMs(13), "13 ms aparece na amostra seguinte")
+    amostra(14)
+    confere(barraMudou(c) && c.barra.txt == textoMs(14))
+    amostra(nil)
+    confere(barraMudou(c) && c.barra.classe == 1 && c.barra.txt == "sem rede")
+    amostra(15)
+    confere(barraMudou(c) && c.barra.classe == 2 && c.barra.txt == textoMs(15))
+    // so a bolinha: o numero mudar nao redesenha, a cor mudar sim
+    c.m.estilo = .bolinha
+    confere(barraMudou(c) && c.barra.txt.isEmpty && c.barra.estilo == .bolinha)
+    amostra(40)
+    confere(!barraMudou(c), "so a bolinha: mesma cor nao redesenha")
+    amostra(150)
+    confere(barraMudou(c) && c.barra.classe == 3)
+    amostra(nil)
+    confere(barraMudou(c) && c.barra.classe == 1 && c.barra.txt.isEmpty)
+    c.m.estilo = .numero
+    confere(barraMudou(c) && c.barra.txt == "sem rede" && c.barra.estilo == .numero)
+    c.m.encerra()
 }
 
 caso("texto: dur, rfc3339, numeros") {

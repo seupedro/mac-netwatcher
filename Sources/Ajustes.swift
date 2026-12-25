@@ -4,8 +4,8 @@
 //   ms, cor do tema claro e do escuro), refeitas inteiras a cada mudanca de
 //   quantidade; ao salvar, grava o config.toml e aplica na hora no painel e
 //   na barra.
-// - Barra de menus: bolinha e numero, so a bolinha ou so o numero colorido.
-//   Vale assim que escolhe.
+// - Barra de menus: bolinha e numero, so a bolinha, so o numero (com ou sem
+//   cor) ou um velocimetro. Vale assim que escolhe.
 // - Idioma: portugues, ingles ou o do sistema. Vale assim que escolhe.
 // - Sobre: o que e o app, versao, licenca e o link do projeto.
 //
@@ -92,6 +92,9 @@ final class Ajustes: NSObject, NSWindowDelegate, NSToolbarDelegate {
     /// as faixas da aba Cores ainda nao salvas: sobrevivem a troca de aba e de idioma
     private var rascunho: [Rascunho]
     private let erro = NSTextField(labelWithString: "")
+    /// "Colorir pela latencia", na aba Barra de menus, e o exemplo que ela muda
+    private weak var caixaCor: NSButton?
+    private weak var exemploNumero: NSButton?
 
     private init(_ rascunho: [Rascunho]) {
         self.rascunho = rascunho
@@ -281,8 +284,12 @@ final class Ajustes: NSObject, NSWindowDelegate, NSToolbarDelegate {
         }
     }
 
+    /// Clique num dos estilos ou em "Colorir pela latencia".
     @objc func escolheEstilo(_ sender: NSButton) {
-        let novo = EstiloBarra.allCases[sender.tag]
+        var novo = sender === caixaCor ? .numero : EstiloBarra.allCases[sender.tag]
+        caixaCor?.isEnabled = novo == .numero
+        if novo == .numero, caixaCor?.state == .off { novo = .numeroSemCor }
+        if novo == .numero || novo == .numeroSemCor, let b = exemploNumero { poeExemplo(b, novo) }
         // com erro no config.toml, so troca a linha da barra (ver escolheIdioma)
         let texto = App.comum.com { c -> String? in
             if novo == c.m.estilo { return nil }
@@ -385,10 +392,9 @@ final class Ajustes: NSObject, NSWindowDelegate, NSToolbarDelegate {
             let antes = idiomaAtual
             c.m.leConfig()
             c.barra.classe = .max  // forca a barra a pegar as cores novas
-            _ = barraMudou(c)
-            App.aplicaBarra(c.barra, c.m.faixas)
             return antes != idiomaAtual
         }
+        App.atualizaBarra()
         App.painel.needsDisplay = true
         if mudouIdioma {
             App.idiomaMudou()
@@ -400,37 +406,67 @@ final class Ajustes: NSObject, NSWindowDelegate, NSToolbarDelegate {
 
     // ------------------------------------------------------------ barra
 
+    /// Poe em `b` a barra deste estilo com 14 ms, na cor da primeira faixa.
+    private func poeExemplo(_ b: NSButton, _ e: EstiloBarra) {
+        poeNoBotao(b, Barra(classe: 2, txt: textoMs(14), estilo: e), App.comum.com { $0.m.faixas })
+        b.sizeToFit()
+    }
+
     private func montaBarra() {
         let p = Plano()
         let w = LARGURA_A - 40
         p.poe(rotulo(tr("O que mostrar na barra de menus", "What to show in the menu bar"), 13, true, .labelColor), 20, 16, w, 18)
 
-        let (atual, faixas) = App.comum.com { ($0.m.estilo, $0.m.faixas) }
-        let verde = corDaFaixa(faixas, 0)
+        let atual = App.comum.com { $0.m.estilo }
         var y: CGFloat = 46
         for (i, e) in EstiloBarra.allCases.enumerated() {
             let nome: String
             switch e {
             case .ambos: nome = tr("Bolinha e número", "Dot and number")
             case .bolinha: nome = tr("Só a bolinha", "Dot only")
-            case .numero: nome = tr("Só o número, colorido", "Number only, in color")
+            case .numero: nome = tr("Só o número", "Number only")
+            case .numeroSemCor: continue  // e a caixa embaixo de "Só o número"
+            case .velocimetro: nome = tr("Velocímetro", "Speedometer")
             }
+            let marcado = e == atual || (e == .numero && atual == .numeroSemCor)
             let b = NSButton(radioButtonWithTitle: nome, target: self, action: #selector(escolheEstilo(_:)))
             b.tag = i
-            b.state = e == atual ? .on : .off
+            b.state = marcado ? .on : .off
             p.poe(b, 20, y, 210, 20)
-            let exemplo = rotulo("", 13, false, .labelColor)
-            exemplo.attributedStringValue = tituloBarra(e, textoMs(14), verde)
-            // sem o numero a linha e mais baixa: 2 pt para alinhar as bolinhas
-            p.poe(exemplo, 240, y + (e == .bolinha ? 3 : 1), 120, 18)
+
+            // so para ver: sem borda, sem clique e fora do VoiceOver
+            let exemplo = NSButton(title: "", target: nil, action: nil)
+            exemplo.isBordered = false
+            (exemplo.cell as? NSButtonCell)?.highlightsBy = []
+            exemplo.refusesFirstResponder = true
+            exemplo.setAccessibilityElement(false)
+            poeExemplo(exemplo, marcado ? atual : e)
+            let t = exemplo.frame.size
+            p.poe(exemplo, 240, y + ((20 - t.height) / 2).rounded(), t.width, t.height)
             y += 28
+
+            if e == .numero {
+                let caixa = NSButton(checkboxWithTitle: tr("Colorir pela latência", "Color by latency"),
+                                     target: self, action: #selector(escolheEstilo(_:)))
+                caixa.state = atual == .numeroSemCor ? .off : .on
+                caixa.isEnabled = marcado
+                p.poe(caixa, 40, y - 4, 190, 20)
+                caixaCor = caixa
+                exemploNumero = exemplo
+                y += 26
+            }
         }
         y += 8
-        let (l, h) = paragrafo(tr("A cor segue as faixas da aba Cores. Sem internet, a bolinha fica vermelha; sem a bolinha, aparece \"sem rede\" em vermelho.",
-                                  "The color follows the bands in the Colors tab. With no internet, the dot turns red; without the dot, it says \"offline\" in red."),
-                               11, .secondaryLabelColor, w)
-        p.poe(l, 20, y, w, h)
-        y += h + 8
+        for s in [
+            tr("A cor segue as faixas da aba Cores. O velocímetro usa três: a da primeira faixa, a da segunda e a da última.",
+               "The color follows the bands in the Colors tab. The speedometer uses three of them: the first, the second and the last."),
+            tr("Sem internet, a bolinha e o velocímetro ficam vermelhos com um X, e o número vira \"sem rede\" em vermelho.",
+               "With no internet, the dot and the speedometer turn red with an X, and the number becomes \"offline\" in red."),
+        ] {
+            let (l, h) = paragrafo(s, 11, .secondaryLabelColor, w)
+            p.poe(l, 20, y, w, h)
+            y += h + 8
+        }
         erro.stringValue = ""
         p.poe(erro, 20, y, w, 16)
         troca(p, altura: y + 16 + 14)

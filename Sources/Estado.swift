@@ -8,7 +8,7 @@ import os
 /// principal saber se ja aplicou.
 struct Barra {
     var classe: UInt8 = .max
-    /// vazio no estilo "so a bolinha"
+    /// vazio nos estilos sem numero (so a bolinha e velocimetro)
     var txt = ""
     var estilo: EstiloBarra = .ambos
     var versao: UInt64 = 0
@@ -56,7 +56,7 @@ func textoMs(_ ms: Float) -> String {
 /// Decide o que a barra mostra; devolve true se mudou. A barra segue a
 /// ultima amostra (a cada 2 s), com o menu aberto ou fechado. Cada troca
 /// redesenha o botao (Core Animation + Metal, com threads do sistema), entao
-/// so muda se o texto ou a cor mudou (so com a bolinha, se a cor mudou).
+/// so muda se o texto ou a cor mudou (nos estilos sem numero, so a cor).
 func barraMudou(_ c: Comum) -> Bool {
     let m = c.m
     let b = c.barra
@@ -69,8 +69,22 @@ func barraMudou(_ c: Comum) -> Bool {
         classe = classeMs(m.faixas, u.ms, b.classe)
         txt = textoMs(u.ms)
     }
-    if m.estilo == .bolinha { txt = "" }
+    if !m.estilo.temNumero { txt = "" }
     if classe == b.classe && txt == b.txt && m.estilo == b.estilo { return false }
     c.barra = Barra(classe: classe, txt: txt, estilo: m.estilo, versao: b.versao + 1)
     return true
+}
+
+/// Frase da dica do botao e do VoiceOver: a latencia de agora em qualquer
+/// estilo, inclusive nos que nao mostram o numero. So e montada quando alguem
+/// pergunta (mouse parado no icone, leitor de tela).
+func descricaoBarra(_ m: Monitor, _ agora: Double) -> String {
+    if m.medindo { return tr("Medindo…", "Measuring…") }
+    if !m.online {
+        let ha = dur(agora - m.caiuEm)
+        return tr("Sem internet há \(ha)", "No internet for \(ha)")
+    }
+    guard let u = m.ultimo else { return tr("Medindo…", "Measuring…") }
+    let ms = Int(u.ms.rounded())
+    return tr("Latência: \(ms) ms", "Latency: \(ms) ms")
 }

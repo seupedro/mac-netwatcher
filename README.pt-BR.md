@@ -14,8 +14,9 @@ está funcionando agora e guarda um registro de cada vez que ela caiu.
 
 - **Barra de menus:** uma bolinha colorida e a latência atual (por exemplo
   `● 14 ms`). Verde, amarelo, laranja e vermelho por padrão; você escolhe os
-  limites e as cores, e se aparecem os dois, só a bolinha ou só o número,
-  colorido.
+  limites e as cores, e o que aparece: os dois, só a bolinha, só o número (com
+  ou sem cor) ou um velocímetro. Com o mouse parado em cima, a latência
+  aparece em qualquer estilo.
 - **Clique nela** para abrir um painel com:
   - um gráfico da latência (de 1 min a 24 h);
   - uma faixa com as últimas 24 horas;
@@ -45,7 +46,7 @@ Apple Silicon (macOS 15), com o menu fechado:
 | Impacto de energia (Monitor de Atividade) | **~0,2** |
 | CPU | **~0,2 %** (cerca de dois segundos e meio de CPU a cada 20 minutos) |
 | Despertares | **~0,7 por segundo** |
-| Tamanho do app | 680 KB (binário universal) |
+| Tamanho do app | 710 KB (binário universal) |
 
 Como ele chega lá:
 
@@ -122,8 +123,15 @@ Abra o menu → **Configurações…** (⌘,). A janela tem quatro abas.
 
 <p align="center"><img src="docs/pt/ajustes-cores.png" width="430" alt="Configurações, aba Cores"></p>
 
-**Barra de menus:** bolinha e número, só a bolinha ou só o número (aí a cor
-vai no número). Vale na hora.
+**Barra de menus:** bolinha e número, só a bolinha, só o número (com ou sem
+cor) ou um velocímetro verde, amarelo e vermelho. Vale na hora. Sem internet,
+a bolinha e o velocímetro ficam vermelhos com um X, e o número vira "sem rede"
+em vermelho.
+
+O velocímetro usa três das cores das suas faixas: a da primeira, a da segunda
+e a da última. As do meio usam a da segunda, então o laranja do padrão aparece
+amarelo. O ponteiro sobe com a latência: verde no começo do arco, amarelo em
+volta do meio, vermelho no fim.
 
 <p align="center"><img src="docs/pt/ajustes-barra.png" width="430" alt="Configurações, aba Barra de menus"></p>
 
@@ -141,7 +149,10 @@ Tudo fica salvo em `~/.netwatch/config.toml`, que também dá para editar à mã
 
 ```toml
 idioma = "pt"  # "pt" ou "en"; sem a linha, segue o macOS
-barra = "bolinha"  # barra de menus: "bolinha" (só ela) ou "numero" (só ele); sem a linha, mostra os dois
+# barra de menus: "bolinha" (só ela), "numero" (só ele, colorido),
+# "numero_sem_cor" (só ele, sem cor) ou "velocimetro"; sem a linha, mostra a
+# bolinha e o número
+barra = "bolinha"
 
 faixas = [
   { ate_ms = 100, cor = "#168038", cor_escuro = "#30d158" },  # até 100 ms: verde

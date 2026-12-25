@@ -14,7 +14,8 @@ now, and keeps a record of every time it dropped.
 
 - **Menu bar:** a colored dot and the current latency (for example `● 14 ms`).
   Green, yellow, orange and red by default; you choose the limits and colors,
-  and whether to show both, only the dot or only the number, in color.
+  and what to show: both, only the dot, only the number (with or without
+  color) or a speedometer. Hover over it to see the latency in any style.
 - **Click it** for a panel with:
   - a latency chart (1 min to 24 h);
   - a strip of the last 24 hours;
@@ -44,7 +45,7 @@ Apple silicon (macOS 15), menu closed:
 | Energy Impact (Activity Monitor) | **~0.2** |
 | CPU | **~0.2 %** (about two and a half seconds of CPU every 20 minutes) |
 | Wakeups | **~0.7 per second** |
-| App size | 680 KB (universal binary) |
+| App size | 710 KB (universal binary) |
 
 How it gets there:
 
@@ -122,8 +123,15 @@ Open the menu → **Settings…** (⌘,). The window has four tabs.
 
 <p align="center"><img src="docs/en/settings-colors.png" width="430" alt="Settings, Colors tab"></p>
 
-**Menu Bar:** dot and number, dot only, or number only (the number takes the
-color). It applies right away.
+**Menu Bar:** dot and number, dot only, number only (with or without color) or
+a green, yellow and red speedometer. It applies right away. With no internet,
+the dot and the speedometer turn red with an X, and the number becomes
+"offline" in red.
+
+The speedometer uses three of your bands' colors: the first, the second and
+the last. Bands in between use the second one, so orange shows as yellow by
+default. The needle rises with latency: green at the start of the arc, yellow
+around the middle, red at the end.
 
 <p align="center"><img src="docs/en/settings-menubar.png" width="430" alt="Settings, Menu Bar tab"></p>
 
@@ -141,7 +149,10 @@ hand (then open the menu again to apply):
 
 ```toml
 idioma = "en"  # "en" or "pt"; remove the line to follow macOS
-barra = "bolinha"  # menu bar: "bolinha" (dot only) or "numero" (number only); remove the line to show both
+# menu bar: "bolinha" (dot only), "numero" (number only, in color),
+# "numero_sem_cor" (number only, no color) or "velocimetro" (speedometer);
+# remove the line to show the dot and the number
+barra = "bolinha"
 
 faixas = [
   { ate_ms = 100, cor = "#168038", cor_escuro = "#30d158" },  # up to 100 ms: green

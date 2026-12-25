@@ -398,7 +398,51 @@ caso("barra: segue cada amostra e so redesenha se mudou") {
     confere(barraMudou(c) && c.barra.classe == 1 && c.barra.txt.isEmpty)
     c.m.estilo = .numero
     confere(barraMudou(c) && c.barra.txt == "sem rede" && c.barra.estilo == .numero)
+    c.m.estilo = .numeroSemCor
+    confere(barraMudou(c) && c.barra.classe == 1 && c.barra.txt == "sem rede", "sem cor, a queda ainda aparece")
+    // velocimetro: sem texto, e so a troca de faixa redesenha
+    c.m.estilo = .velocimetro
+    confere(barraMudou(c) && c.barra.classe == 1 && c.barra.txt.isEmpty)
+    amostra(20)
+    confere(barraMudou(c) && c.barra.classe == 2)
+    amostra(45)
+    confere(!barraMudou(c), "velocimetro: mesma faixa nao redesenha")
+    amostra(900)
+    confere(barraMudou(c) && c.barra.classe == 5 && c.barra.txt.isEmpty)
     c.m.encerra()
+}
+
+caso("barra: tres cores e ponteiro do velocimetro") {
+    let f = Faixas.padrao
+    // verde, amarelo, laranja (sai amarelo), vermelho
+    confere((0..<4).map(f.indiceTresCores) == [0, 1, 1, 3], "\((0..<4).map(f.indiceTresCores))")
+    // verde no comeco do arco, vermelho no fim, as do meio em volta do centro
+    confere(f.ponteiro(0) == 0 && f.ponteiro(3) == 1)
+    confere(f.ponteiro(1) > 0 && f.ponteiro(1) < 0.5 && f.ponteiro(2) > 0.5 && f.ponteiro(2) < 1)
+    func com(_ n: Int) -> Faixas { Faixas(lista: (0..<n).map { Faixa(ateMs: Float($0), cor: RGB(0, 0, 0), corEscuro: RGB(0, 0, 0)) }) }
+    confere(com(1).indiceTresCores(0) == 0 && com(1).ponteiro(0) == 0)
+    confere((0..<2).map(com(2).indiceTresCores) == [0, 1])
+    confere((0..<2).map(com(2).ponteiro) == [0, 1] && (0..<3).map(com(3).ponteiro) == [0, 0.5, 1])
+    confere((0..<5).map(com(5).ponteiro) == [0, 0.25, 0.5, 0.75, 1])
+    confere((0..<6).map(com(6).indiceTresCores) == [0, 1, 1, 1, 1, 5])
+}
+
+caso("barra: a dica tem a latencia de agora em qualquer estilo") {
+    var cfg = Config.padrao()!
+    cfg.dir = pastaTemporaria()
+    _ = cfg.resolveAlvos()
+    let m = Monitor(cfg)!
+    let t = agora()
+    for e in EstiloBarra.allCases {
+        m.estilo = e
+        m.medindo = true
+        confere(descricaoBarra(m, t) == "Medindo…")
+        m.registra(Amostra(t: t, ms: 801.4), alvo: 0)
+        confere(descricaoBarra(m, t) == "Latência: 801 ms", descricaoBarra(m, t))
+        m.registra(Amostra(t: t, ms: nil), alvo: nil)
+        confere(descricaoBarra(m, t + 65) == "Sem internet há 1m05s", descricaoBarra(m, t + 65))
+    }
+    m.encerra()
 }
 
 caso("texto: dur, rfc3339, numeros") {

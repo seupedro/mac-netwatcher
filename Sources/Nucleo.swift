@@ -247,6 +247,19 @@ struct Faixas: Equatable {
         let f = lista[min(i, lista.count - 1)]
         return escuro ? f.corEscuro : f.cor
     }
+
+    /// O velocimetro so tem tres cores: a da primeira faixa, a da segunda e a
+    /// da ultima. As do meio usam a da segunda (no padrao, o laranja sai
+    /// amarelo).
+    func indiceTresCores(_ i: Int) -> Int {
+        i <= 0 ? 0 : i >= lista.count - 1 ? lista.count - 1 : 1
+    }
+
+    /// Posicao do ponteiro do velocimetro, que sobe com a latencia: 0 na
+    /// primeira faixa (comeco do arco), 1 na ultima (fim).
+    func ponteiro(_ i: Int) -> Double {
+        lista.count < 2 ? 0 : Double(min(max(i, 0), lista.count - 1)) / Double(lista.count - 1)
+    }
 }
 
 /// Comentario no topo do config.toml, no idioma em uso.
@@ -257,16 +270,18 @@ func cabecalhoConfig() -> String {
         # menu de novo para aplicar.
 
         # Idioma: "pt" ou "en". Sem esta linha, segue o idioma do macOS.
-        # Barra de menus: barra = "bolinha" (so a bolinha) ou "numero" (so o
-        # numero, colorido). Sem esta linha, mostra os dois.
+        # Barra de menus: barra = "bolinha" (so a bolinha), "numero" (so o
+        # numero, colorido), "numero_sem_cor" ou "velocimetro". Sem esta linha,
+        # mostra a bolinha e o numero.
 
         """, """
         # Mac Netwatcher settings. Edit them here or in Settings..., in the app
         # menu. After saving this file, open the menu again to apply.
 
         # Language: "pt" or "en". Without this line, it follows macOS.
-        # Menu bar: barra = "bolinha" (dot only) or "numero" (number only, in
-        # color). Without this line, it shows both.
+        # Menu bar: barra = "bolinha" (dot only), "numero" (number only, in
+        # color), "numero_sem_cor" (number only, no color) or "velocimetro"
+        # (speedometer). Without this line, it shows the dot and the number.
 
         """)
 }
@@ -289,10 +304,14 @@ func cabecalhoFaixas() -> String {
         """)
 }
 
-/// O que aparece na barra de menus: a bolinha e o numero, so a bolinha ou so
-/// o numero (ai o numero e que leva a cor).
+/// O que aparece na barra de menus: a bolinha e o numero, so a bolinha, so o
+/// numero (ai ele e que leva a cor, ou nada leva) ou um velocimetro.
 enum EstiloBarra: String, CaseIterable {
     case ambos, bolinha, numero
+    case numeroSemCor = "numero_sem_cor"
+    case velocimetro
+
+    var temNumero: Bool { self != .bolinha && self != .velocimetro }
 
     /// valor no config.toml; nil = o padrao, que fica sem a linha
     var noArquivo: String? { self == .ambos ? nil : rawValue }
@@ -373,8 +392,9 @@ func lerConfig(_ texto: String) -> (ConfigArquivo, String?) {
             if case .texto(let s) = x, let b = EstiloBarra(rawValue: s) {
                 r.barra = b
             } else {
-                erroCampo = tr("linha \(v.linha): `barra` tem que ser \"ambos\", \"bolinha\" ou \"numero\"",
-                               "line \(v.linha): `barra` must be \"ambos\", \"bolinha\" or \"numero\"")
+                let estilos = EstiloBarra.allCases.map { "\"\($0.rawValue)\"" }.joined(separator: ", ")
+                erroCampo = tr("linha \(v.linha): `barra` tem que ser um destes: \(estilos)",
+                               "line \(v.linha): `barra` must be one of: \(estilos)")
             }
         default:
             return (r, tr("linha \(v.linha): campo desconhecido `\(k)` (os campos sao `idioma`, `barra` e `faixas`)",

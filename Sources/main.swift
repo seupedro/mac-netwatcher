@@ -29,27 +29,29 @@ enum App {
     static var itensComTexto: [NSMenuItem] = []
     static var observadores: [NSObjectProtocol] = []
 
-    /// Bolinha e/ou latencia no botao da barra de menus.
-    static func aplicaBarra(_ b: Barra, _ f: Faixas) {
+    /// Poe no botao da barra de menus o que barraMudou decidiu, se ainda nao
+    /// esta la. Mexe no botao fora da trava: o AppKit pode perguntar a
+    /// descricao da imagem no meio, e ela usa a trava.
+    static func aplicaBarra() {
+        let (b, f) = comum.com { ($0.barra, $0.m.faixas) }
         if barraAplicada == b.versao { return }
         barraAplicada = b.versao
-        guard let botao = item.button else { return }
-        let cor: NSColor
-        switch b.classe {
-        case 0: cor = .tertiaryLabelColor
-        case 1: cor = .systemRed
-        default: cor = corDaFaixa(f, Int(b.classe) - 2)
-        }
-        botao.attributedTitle = tituloBarra(b.estilo, b.txt, cor)
+        if let botao = item.button { poeNoBotao(botao, b, f) }
     }
+
+    /// Decide de novo o que a barra mostra e aplica.
+    static func atualizaBarra() {
+        comum.com { _ = barraMudou($0) }
+        aplicaBarra()
+    }
+
+    /// A latencia de agora, para a dica do botao e o VoiceOver.
+    static func descricao() -> String { comum.com { descricaoBarra($0.m, agora()) } }
 
     /// Roda na thread principal quando a fila da sonda pede.
     static func acordou(png: Bool, teste: Bool) {
-        let aberto = comum.com { c -> Bool in
-            aplicaBarra(c.barra, c.m.faixas)
-            return c.menuAberto
-        }
-        if aberto { painel.needsDisplay = true }
+        aplicaBarra()
+        if comum.com({ $0.menuAberto }) { painel.needsDisplay = true }
         if png, let d = getenv("NETWATCH_PNG") {
             let destino = String(cString: d)
             // NETWATCH_PNG_AJUSTES=1|salvar|trocar: a imagem e da janela de configuracoes
@@ -134,11 +136,8 @@ enum App {
     /// os textos de tudo que ja esta na tela.
     static func idiomaMudou() {
         traduzMenus()
-        comum.com { c in
-            c.barra.classe = .max  // "sem rede" / "offline"
-            _ = barraMudou(c)
-            aplicaBarra(c.barra, c.m.faixas)
-        }
+        comum.com { $0.barra.classe = .max }  // "sem rede" / "offline"
+        atualizaBarra()
         painel.needsDisplay = true
         Ajustes.aberta?.traduz()
     }
@@ -237,6 +236,10 @@ enum App {
 
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         item.menu = menu
+        // Dica sob demanda: um toolTip fixo teria que ser trocado a cada
+        // amostra. A area passa do botao de proposito, porque a largura dele
+        // muda com o texto.
+        item.button?.addToolTip(NSRect(x: 0, y: 0, width: 400, height: 100), owner: Acoes.shared, userData: nil)
 
         let central = NSWorkspace.shared.notificationCenter
         observadores.append(central.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { _ in
@@ -251,11 +254,8 @@ enum App {
                 MainActor.assumeIsolated {
                     guard sonda.estaParado else { return }
                     log("mac acordou: medicao retomada")
-                    comum.com { c in
-                        c.m.medindo = true
-                        _ = barraMudou(c)
-                        aplicaBarra(c.barra, c.m.faixas)
-                    }
+                    comum.com { $0.m.medindo = true }
+                    atualizaBarra()
                     sonda.retoma()
                 }
             })
@@ -267,17 +267,11 @@ enum App {
         })
         observadores.append(central.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated {
-                comum.com { c in
-                    c.telaApagada = false
-                    _ = barraMudou(c)
-                    aplicaBarra(c.barra, c.m.faixas)
-                }
+                comum.com { $0.telaApagada = false }
+                atualizaBarra()
             }
         })
-        comum.com { c in
-            _ = barraMudou(c)
-            aplicaBarra(c.barra, c.m.faixas)
-        }
+        atualizaBarra()
 
         let querPng = fundoDeTeste
         let querTeste = getenv("NETWATCH_TESTE_MENU") != nil || getenv("NETWATCH_TESTE_AJUSTES") != nil
@@ -310,10 +304,13 @@ enum App {
     }
 }
 
-/// Alvo dos itens do menu.
+/// Alvo dos itens do menu e dono da dica do botao da barra.
 @MainActor
-final class Acoes: NSObject {
+final class Acoes: NSObject, NSViewToolTipOwner {
     static let shared = Acoes()
+
+    func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint,
+              userData data: UnsafeMutableRawPointer?) -> String { App.descricao() }
 
     private func caminho(_ nome: String) -> URL {
         URL(fileURLWithPath: juntar(App.comum.com { $0.m.cfg.dir }, nome))

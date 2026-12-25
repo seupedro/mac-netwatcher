@@ -90,9 +90,9 @@ data in `~/.netwatch`).
 
 ### Manually
 
-1. Download `mac-netwatcher-1.1.0.zip` from
-   [Releases](https://github.com/seupedro/mac-netwatcher/releases), unzip it
-   and move `Mac Netwatcher.app` to `/Applications`.
+1. Download the `mac-netwatcher-*.zip` file from the
+   [latest release](https://github.com/seupedro/mac-netwatcher/releases/latest),
+   unzip it and move `Mac Netwatcher.app` to `/Applications`.
 2. The app isn't notarized by Apple. The first time you open it, macOS will
    block it: go to **System Settings → Privacy & Security** and click
    **Open Anyway**. Or run:

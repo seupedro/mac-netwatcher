@@ -90,8 +90,8 @@ apaga os dados em `~/.netwatch`).
 
 ### Manualmente
 
-1. Baixe o `mac-netwatcher-1.1.0.zip` em
-   [Releases](https://github.com/seupedro/mac-netwatcher/releases),
+1. Baixe o arquivo `mac-netwatcher-*.zip` do
+   [release mais recente](https://github.com/seupedro/mac-netwatcher/releases/latest),
    descompacte e mova o `Mac Netwatcher.app` para `/Applications`.
 2. O app não é notarizado pela Apple. Na primeira vez que você abrir, o
    macOS vai bloquear: vá em **Ajustes do Sistema → Privacidade e Segurança**
